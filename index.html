@@ -1,30 +1,202 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Aplikasi Web</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login</title>
   <style>
-    html, body {
+    :root {
+      --bg: #0f172a;
+      --panel: rgba(30, 41, 59, 0.94);
+      --border: #334155;
+      --text: #f8fafc;
+      --accent: #3b82f6;
+    }
+
+    * {
+      box-sizing: border-box;
       margin: 0;
       padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background-color: #000000;
     }
-    iframe {
-      position: fixed;
-      top: 0;
-      left: 0;
+
+    html, body {
       width: 100vw;
       height: 100vh;
       height: 100dvh;
-      border: none;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    /* Full layar 100% */
+    .stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #fff;
+    }
+
+    /* Header mengambang (tidak memotong tinggi iframe) */
+    .header-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      height: 54px;
+      padding: 8px 14px;
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform: translateY(0);
+      transition: transform 0.25s ease;
+    }
+
+    .header-bar.minimized {
+      transform: translateY(-100%);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      white-space: nowrap;
+      transition: 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* Tombol kecil untuk buka/minimize header tanpa mengganggu layar */
+    .float-toggle {
+      position: fixed;
+      top: 10px;
+      right: 12px;
+      z-index: 40;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      cursor: pointer;
+      opacity: 0.55;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .float-toggle:hover {
+      opacity: 1;
+    }
+
+    body.header-minimized .float-toggle {
+      top: 0;
+      border-top: 0;
+      border-radius: 0 0 8px 8px;
+      opacity: 0.7;
     }
   </style>
 </head>
-<body>
-  <iframe src="https://script.google.com/macros/s/AKfycbzr96x2M5A_2pUyMbvkgQMYjoQ2ujKPDiV10y009ahcyD-qANwpJDWETCa8Fm2DtwVwSw/exec" allow="camera; microphone; geolocation; clipboard-read; clipboard-write"></iframe>
+<body class="header-minimized">
+  <div class="stage">
+    <iframe id="loginFrame" src="" title="Halaman Login" allow="forms; popups; same-origin"></iframe>
+  </div>
+
+  <div class="header-bar minimized" id="headerBar">
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-target="login1" role="tab" aria-selected="true">
+        LOGIN MANAGEMENT
+      </button>
+      <button class="tab-btn" data-target="login2" role="tab" aria-selected="false">
+        LOGIN CSO
+      </button>
+    </div>
+  </div>
+
+  <button class="float-toggle" id="toggleBtn" type="button" title="Tampilkan / Minimize Menu">
+    Menu
+  </button>
+
+  <script>
+    const PORTALS = {
+      login1: "https://script.google.com/macros/s/AKfycbx0vxFWwZ1Un23plMdyQkBT_ZkfWzaQ0rz5vkDJZbTaRB0Qm4IQXDf9X9rcqvjSGeKl/exec",
+      login2: "https://script.google.com/macros/s/AKfycbzr96x2M5A_2pUyMbvkgQMYjoQ2ujKPDiV10y009ahcyD-qANwpJDWETCa8Fm2DtwVwSw/exec"
+    };
+
+    const AUTO_MINIMIZE_MS = 2500;
+
+    const frame = document.getElementById("loginFrame");
+    const headerBar = document.getElementById("headerBar");
+    const toggleBtn = document.getElementById("toggleBtn");
+    const buttons = document.querySelectorAll(".tab-btn");
+
+    let timer = null;
+
+    function setHeaderMinimized(minimized) {
+      headerBar.classList.toggle("minimized", minimized);
+      document.body.classList.toggle("header-minimized", minimized);
+      toggleBtn.textContent = minimized ? "Menu" : "Minimize";
+    }
+
+    function scheduleMinimize() {
+      clearTimeout(timer);
+      timer = setTimeout(() => setHeaderMinimized(true), AUTO_MINIMIZE_MS);
+    }
+
+    function switchPortal(key) {
+      const url = PORTALS[key];
+      if (!url) return;
+
+      buttons.forEach((btn) => {
+        const active = btn.dataset.target === key;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+
+      frame.src = url;
+      setHeaderMinimized(false);
+      scheduleMinimize();
+    }
+
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => switchPortal(btn.dataset.target));
+    });
+
+    toggleBtn.addEventListener("click", () => {
+      clearTimeout(timer);
+      const isMin = headerBar.classList.contains("minimized");
+      setHeaderMinimized(!isMin);
+    });
+
+    frame.addEventListener("load", scheduleMinimize);
+
+    // Muat awal langsung full layar
+    frame.src = PORTALS.login1;
+  </script>
 </body>
 </html>
