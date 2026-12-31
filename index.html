@@ -11,6 +11,7 @@
       --border: #334155;
       --text: #f8fafc;
       --accent: #3b82f6;
+      --accent-2: #38bdf8;
     }
 
     * {
@@ -26,6 +27,80 @@
       overflow: hidden;
       background: var(--bg);
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    /* Loading bar horizontal di tengah layar */
+    .center-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .center-loader.is-loading {
+      opacity: 1;
+    }
+
+    .loader-label {
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .loader-track {
+      position: relative;
+      width: min(680px, 88vw);
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.22);
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(2, 6, 23, 0.55);
+    }
+
+    .loader-bar {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 52%;
+      border-radius: 999px;
+      background: linear-gradient(
+        90deg,
+        var(--accent) 0%,
+        var(--accent-2) 55%,
+        #bae6fd 100%
+      );
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
+      animation: centerBarSlide 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    .center-loader.is-done .loader-bar {
+      width: 100%;
+      transform: translateX(0);
+      animation: none;
+      transition: width 0.24s ease-out;
+    }
+
+    @keyframes centerBarSlide {
+      0% {
+        transform: translateX(-110%);
+      }
+      50% {
+        transform: translateX(100%);
+      }
+      100% {
+        transform: translateX(205%);
+      }
     }
 
     /* Full layar 100% */
@@ -123,16 +198,23 @@
   </style>
 </head>
 <body class="header-minimized">
+  <div class="center-loader" id="centerLoader" aria-live="polite">
+    <div class="loader-track" aria-hidden="true">
+      <div class="loader-bar"></div>
+    </div>
+    <span class="loader-label" id="loaderLabel">Memuat Login CSO...</span>
+  </div>
+
   <div class="stage">
     <iframe id="loginFrame" src="" title="Halaman Login" allow="forms; popups; same-origin"></iframe>
   </div>
 
   <div class="header-bar minimized" id="headerBar">
     <div class="tabs" role="tablist">
-      <button class="tab-btn active" data-target="login1" role="tab" aria-selected="true">
+      <button class="tab-btn" data-target="login1" role="tab" aria-selected="false">
         LOGIN MANAGEMENT
       </button>
-      <button class="tab-btn" data-target="login2" role="tab" aria-selected="false">
+      <button class="tab-btn active" data-target="login2" role="tab" aria-selected="true">
         LOGIN CSO
       </button>
     </div>
@@ -144,18 +226,52 @@
 
   <script>
     const PORTALS = {
-      login1: "https://script.google.com/macros/s/AKfycbx0vxFWwZ1Un23plMdyQkBT_ZkfWzaQ0rz5vkDJZbTaRB0Qm4IQXDf9X9rcqvjSGeKl/exec",
-      login2: "https://script.google.com/macros/s/AKfycbzr96x2M5A_2pUyMbvkgQMYjoQ2ujKPDiV10y009ahcyD-qANwpJDWETCa8Fm2DtwVwSw/exec"
+      login1: {
+        label: "LOGIN MANAGEMENT",
+        url: "https://script.google.com/macros/s/AKfycbx0vxFWwZ1Un23plMdyQkBT_ZkfWzaQ0rz5vkDJZbTaRB0Qm4IQXDf9X9rcqvjSGeKl/exec"
+      },
+      login2: {
+        label: "LOGIN CSO",
+        url: "https://script.google.com/macros/s/AKfycbzr96x2M5A_2pUyMbvkgQMYjoQ2ujKPDiV10y009ahcyD-qANwpJDWETCa8Fm2DtwVwSw/exec"
+      }
     };
 
+    const DEFAULT_PORTAL = "login2";
     const AUTO_MINIMIZE_MS = 2500;
+    const LOADER_FALLBACK_MS = 12000;
 
     const frame = document.getElementById("loginFrame");
     const headerBar = document.getElementById("headerBar");
     const toggleBtn = document.getElementById("toggleBtn");
+    const centerLoader = document.getElementById("centerLoader");
+    const loaderLabel = document.getElementById("loaderLabel");
     const buttons = document.querySelectorAll(".tab-btn");
 
-    let timer = null;
+    let minimizeTimer = null;
+    let loaderFallbackTimer = null;
+    let loaderHideTimer = null;
+
+    function startLoader(portalLabel) {
+      clearTimeout(loaderFallbackTimer);
+      clearTimeout(loaderHideTimer);
+      loaderLabel.textContent = `Memuat ${portalLabel}...`;
+      centerLoader.classList.remove("is-done");
+      centerLoader.classList.add("is-loading");
+
+      loaderFallbackTimer = setTimeout(() => {
+        finishLoader();
+      }, LOADER_FALLBACK_MS);
+    }
+
+    function finishLoader() {
+      clearTimeout(loaderFallbackTimer);
+      clearTimeout(loaderHideTimer);
+      centerLoader.classList.add("is-done");
+
+      loaderHideTimer = setTimeout(() => {
+        centerLoader.classList.remove("is-loading", "is-done");
+      }, 320);
+    }
 
     function setHeaderMinimized(minimized) {
       headerBar.classList.toggle("minimized", minimized);
@@ -164,13 +280,13 @@
     }
 
     function scheduleMinimize() {
-      clearTimeout(timer);
-      timer = setTimeout(() => setHeaderMinimized(true), AUTO_MINIMIZE_MS);
+      clearTimeout(minimizeTimer);
+      minimizeTimer = setTimeout(() => setHeaderMinimized(true), AUTO_MINIMIZE_MS);
     }
 
-    function switchPortal(key) {
-      const url = PORTALS[key];
-      if (!url) return;
+    function switchPortal(key, { showHeader = true } = {}) {
+      const portal = PORTALS[key];
+      if (!portal) return;
 
       buttons.forEach((btn) => {
         const active = btn.dataset.target === key;
@@ -178,25 +294,32 @@
         btn.setAttribute("aria-selected", active ? "true" : "false");
       });
 
-      frame.src = url;
-      setHeaderMinimized(false);
-      scheduleMinimize();
+      startLoader(portal.label);
+      frame.src = portal.url;
+
+      if (showHeader) {
+        setHeaderMinimized(false);
+        scheduleMinimize();
+      }
     }
 
     buttons.forEach((btn) => {
-      btn.addEventListener("click", () => switchPortal(btn.dataset.target));
+      btn.addEventListener("click", () => switchPortal(btn.dataset.target, { showHeader: true }));
     });
 
     toggleBtn.addEventListener("click", () => {
-      clearTimeout(timer);
+      clearTimeout(minimizeTimer);
       const isMin = headerBar.classList.contains("minimized");
       setHeaderMinimized(!isMin);
     });
 
-    frame.addEventListener("load", scheduleMinimize);
+    frame.addEventListener("load", () => {
+      finishLoader();
+      scheduleMinimize();
+    });
 
-    // Muat awal langsung full layar
-    frame.src = PORTALS.login1;
+    // Muat awal langsung ke CSO (full layar)
+    switchPortal(DEFAULT_PORTAL, { showHeader: false });
   </script>
 </body>
 </html>
